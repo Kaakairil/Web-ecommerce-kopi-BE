@@ -30,7 +30,7 @@ def _mock_user_row(**over):
 
 @pytest.fixture()
 def auth_env(monkeypatch):
-    monkeypatch.setenv("SECRET_KEY", "test-secret")
+    monkeypatch.setenv("SECRET_KEY", "auth-test-key-with-more-than-32-bytes")
     from app.middleware import auth as auth_mod
 
     yield auth_mod
@@ -181,6 +181,22 @@ def test_valid_token_sets_g_user(app, client):
     assert resp.get_json()["data"] == {"uid": 42, "admin": True}
 
 
+def test_refresh_rotation_stops_if_token_was_already_revoked(mock_db):
+    from app.models.user import User
+
+    row = {"id": 42, "user_id": 7}
+    update = mock_db.table.return_value.update.return_value
+    update.eq.return_value.is_.return_value.execute.return_value.data = []
+    with patch("app.models.user.db", mock_db), \
+         patch.object(User, "get_valid_refresh_token", return_value=row), \
+         patch.object(User, "get_by_id", return_value=_mock_user_row()), \
+         patch.object(User, "store_refresh_token") as store:
+        result = User.rotate_refresh_token("refresh-token")
+    assert result is None
+    store.assert_not_called()
+    update.eq.return_value.is_.assert_called_once_with("revoked_at", "null")
+
+
 def test_non_admin_blocked_from_admin_route(app, client):
     from app.middleware.auth import require_admin, make_token
     from app.utils.responses import ok
@@ -193,3 +209,19 @@ def test_non_admin_blocked_from_admin_route(app, client):
     token = make_token({"id": 42, "username": "siti", "is_admin": False})
     resp = client.get("/api/v1/_probe4", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 403
+
+
+def test_expired_aware_refresh_token_is_rejected(mock_db):
+    from datetime import datetime, timedelta, timezone
+    from app.models.user import User
+
+    expired = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
+    select = mock_db.table.return_value.select.return_value
+    select.is_.return_value.execute.return_value.data = [
+        {"id": 5, "user_id": 7, "expires_at": expired, "token_hash": "hash"}
+    ]
+    with patch("app.models.user.db", mock_db), patch(
+        "werkzeug.security.check_password_hash", return_value=True
+    ) as check_hash:
+        assert User.get_valid_refresh_token("refresh-token") is None
+    check_hash.assert_not_called()
