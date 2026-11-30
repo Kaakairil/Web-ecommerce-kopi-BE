@@ -1,5 +1,5 @@
 from app.supabase_client import db
-from datetime import datetime
+from datetime import datetime, timezone
 from werkzeug.security import generate_password_hash, check_password_hash
 
 class User:
@@ -20,8 +20,8 @@ class User:
             'is_admin': data.get('is_admin', False),
             'is_verified': data.get('is_verified', False),
             'email_verified': data.get('email_verified', False),
-            'created_at': datetime.utcnow().isoformat(),
-            'updated_at': datetime.utcnow().isoformat()
+            'created_at': datetime.now(timezone.utc).isoformat(),
+            'updated_at': datetime.now(timezone.utc).isoformat()
         }
         response = db.table(User.table_name).insert(payload).execute()
         return response.data[0] if response.data else None
@@ -57,7 +57,7 @@ class User:
         if 'password' in data:
             payload['password_hash'] = generate_password_hash(data['password'])
         
-        payload['updated_at'] = datetime.utcnow().isoformat()
+        payload['updated_at'] = datetime.now(timezone.utc).isoformat()
         
         response = db.table(User.table_name).update(payload).eq('id', user_id).execute()
         return response.data[0] if response.data else None
@@ -92,9 +92,12 @@ class User:
         for row in response.data or []:
             expires_at = row.get('expires_at')
             if isinstance(expires_at, str):
-                from datetime import datetime
+                from datetime import datetime, timezone
                 try:
-                    if datetime.fromisoformat(expires_at.replace('Z', '+00:00')) < datetime.utcnow().replace(tzinfo=None):
+                    expiry = datetime.fromisoformat(expires_at.replace('Z', '+00:00'))
+                    if expiry.tzinfo is None:
+                        expiry = expiry.replace(tzinfo=timezone.utc)
+                    if expiry < datetime.now(timezone.utc):
                         continue
                 except ValueError:
                     continue
@@ -112,10 +115,12 @@ class User:
         user = User.get_by_id(row['user_id'])
         if not user:
             return None
-        from datetime import datetime
-        db.table('refresh_tokens').update(
-            {'revoked_at': datetime.utcnow().isoformat()}
-        ).eq('id', row['id']).execute()
+        from datetime import datetime, timezone
+        revoked = db.table('refresh_tokens').update(
+            {'revoked_at': datetime.now(timezone.utc).isoformat()}
+        ).eq('id', row['id']).is_('revoked_at', 'null').execute()
+        if not revoked.data:
+            return None
         new_token = generate_refresh_token()
         if not User.store_refresh_token(user['id'], new_token):
             return None
@@ -123,9 +128,9 @@ class User:
 
     @staticmethod
     def revoke_refresh_token(token):
-        from datetime import datetime
+        from datetime import datetime, timezone
         row = User.get_valid_refresh_token(token)
         if row:
             db.table('refresh_tokens').update(
-                {'revoked_at': datetime.utcnow().isoformat()}
+                {'revoked_at': datetime.now(timezone.utc).isoformat()}
             ).eq('id', row['id']).execute()
