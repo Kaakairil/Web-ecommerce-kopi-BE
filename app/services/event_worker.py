@@ -23,11 +23,15 @@ def _update_event(db, event_id: str, fields: dict) -> None:
     db.table("events").update(fields).eq("id", event_id).execute()
 
 
-def fetch_pending(db) -> list:
+def fetch_pending(db, now=None) -> list:
+    now = now or time.strftime(
+        "%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time())
+    )
     result = (
         db.table("events")
         .select("*")
         .eq("status", "pending")
+        .lte("next_attempt_at", now)
         .execute()
     )
     return result.data or []
@@ -62,8 +66,12 @@ def deliver_pending_events(db, requests_post, stop_event, max_attempts=5,
             ).encode()
             headers = {"X-KoMa-Signature": _sign(webhook_secret, body)}
             try:
-                requests_post(webhook_url, json=json.loads(body), headers=headers,
-                              timeout=10)
+                response = requests_post(webhook_url, json=json.loads(body), headers=headers,
+                                         timeout=10)
+                if hasattr(response, "raise_for_status"):
+                    response.raise_for_status()
+                elif not 200 <= response.status_code < 300:
+                    raise RuntimeError(f"Webhook returned HTTP {response.status_code}")
             except Exception as exc:
                 attempts = event.get("attempts", 0) + 1
                 fields = {
