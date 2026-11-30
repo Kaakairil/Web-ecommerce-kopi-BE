@@ -28,7 +28,7 @@ def create_app() -> Flask:
     if CORS:
         CORS(app, resources={r"/api/*": {"origins": app.config["FE_ORIGINS"]}})
 
-    from app.access_log import register_observability
+    from app.middleware.access_log import register_observability
     from app.routes import bp
 
     app.register_blueprint(bp, url_prefix="/api/v1")
