@@ -23,6 +23,12 @@ def test_get_cart_empty_creates_nothing_returns_items(client, mock_db, user_toke
     assert body["data"]["items"] == []
 
 
+def test_add_item_rejects_non_integer_quantity(client, mock_db, user_token):
+    resp = client.post("/api/v1/cart/add", json={"product_id": 1, "quantity": "abc"}, headers=user_token)
+    assert resp.status_code == 400
+    assert resp.get_json()["status"] == "error"
+
+
 def test_add_item_upserts_quantity(client, mock_db, user_token):
     from app.models.cart import Cart, CartItem
 
@@ -66,6 +72,12 @@ def test_update_item_quantity(client, mock_db, user_token):
         )
     assert resp.status_code == 200
     upd.assert_called_once_with(3, {"quantity": 5})
+
+
+def test_update_item_rejects_non_integer_quantity(client, mock_db, user_token):
+    resp = client.put("/api/v1/cart/items/3", json={"quantity": "abc"}, headers=user_token)
+    assert resp.status_code == 400
+    assert resp.get_json()["status"] == "error"
 
 
 def test_update_item_of_other_user_404(client, mock_db, user_token):
