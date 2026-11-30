@@ -1,5 +1,5 @@
 from app.supabase_client import db
-from datetime import datetime
+from datetime import datetime, timezone
 
 class Cart:
     table_name = 'carts'
@@ -8,8 +8,8 @@ class Cart:
     def create(data):
         payload = {
             'user_id': data.get('user_id'),
-            'created_at': datetime.utcnow().isoformat(),
-            'updated_at': datetime.utcnow().isoformat()
+            'created_at': datetime.now(timezone.utc).isoformat(),
+            'updated_at': datetime.now(timezone.utc).isoformat()
         }
         response = db.table(Cart.table_name).insert(payload).execute()
         return response.data[0] if response.data else None
@@ -38,7 +38,7 @@ class CartItem:
             'cart_id': data.get('cart_id'),
             'product_id': data.get('product_id'),
             'quantity': int(data.get('quantity', 1)),
-            'created_at': datetime.utcnow().isoformat()
+            'created_at': datetime.now(timezone.utc).isoformat()
         }
         response = db.table(CartItem.table_name).insert(payload).execute()
         return response.data[0] if response.data else None
