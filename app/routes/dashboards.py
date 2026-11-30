@@ -4,7 +4,7 @@ Admin dashboard aggregates are cached 30s. Customer dashboard and
 transaction detail batch product fetches via Product.get_by_ids (N+1
 fix). Shapes match the legacy routes the FE was built against.
 """
-from datetime import datetime
+from datetime import datetime, timezone
 
 from flask import Blueprint, g
 
@@ -32,7 +32,7 @@ def admin_dashboard():
         return responses.ok(cached)
 
     transactions = Transaction.get_all()
-    today = datetime.utcnow().date().isoformat()
+    today = datetime.now(timezone.utc).date().isoformat()
     stats = {
         "total_users": len(User.get_all()),
         "total_products": len(Product.get_all()),
@@ -52,7 +52,7 @@ def admin_dashboard():
             "id": g.user["id"],
             "username": g.user.get("username"),
         },
-        "dashboard_updated": datetime.utcnow().isoformat(),
+        "dashboard_updated": datetime.now(timezone.utc).isoformat(),
     }
     _cache.set("admin_dashboard", stats)
     return responses.ok(stats, "Admin dashboard data")
@@ -123,7 +123,7 @@ def customer_dashboard():
             for t in recent
         ],
         "cart": {"item_count": item_count, "cart_total": cart_total},
-        "dashboard_updated": datetime.utcnow().isoformat(),
+        "dashboard_updated": datetime.now(timezone.utc).isoformat(),
     }
     return responses.ok(data, "Customer dashboard data")
 
