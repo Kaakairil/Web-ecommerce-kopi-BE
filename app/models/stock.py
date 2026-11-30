@@ -1,5 +1,5 @@
 from app.supabase_client import db
-from datetime import datetime
+from datetime import datetime, timezone
 
 class Stock:
     table_name = 'stocks'
@@ -10,9 +10,9 @@ class Stock:
             'product_id': data.get('product_id'),
             'quantity': int(data.get('quantity', 0)),
             'min_stock': int(data.get('min_stock', 10)),
-            'last_restock': datetime.utcnow().isoformat(),
-            'created_at': datetime.utcnow().isoformat(),
-            'updated_at': datetime.utcnow().isoformat()
+            'last_restock': datetime.now(timezone.utc).isoformat(),
+            'created_at': datetime.now(timezone.utc).isoformat(),
+            'updated_at': datetime.now(timezone.utc).isoformat()
         }
         response = db.table(Stock.table_name).insert(payload).execute()
         return response.data[0] if response.data else None
@@ -42,7 +42,7 @@ class Stock:
         if 'last_restock' in data:
             payload['last_restock'] = data['last_restock']
         
-        payload['updated_at'] = datetime.utcnow().isoformat()
+        payload['updated_at'] = datetime.now(timezone.utc).isoformat()
         
         response = db.table(Stock.table_name).update(payload).eq('id', stock_id).execute()
         return response.data[0] if response.data else None
@@ -57,7 +57,7 @@ class Stock:
         if 'last_restock' in data:
             payload['last_restock'] = data['last_restock']
         
-        payload['updated_at'] = datetime.utcnow().isoformat()
+        payload['updated_at'] = datetime.now(timezone.utc).isoformat()
         
         response = db.table(Stock.table_name).update(payload).eq('product_id', product_id).execute()
         return response.data[0] if response.data else None
