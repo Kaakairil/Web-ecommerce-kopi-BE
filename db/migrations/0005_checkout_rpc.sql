@@ -19,6 +19,7 @@ DECLARE
   v_product        RECORD;
   v_stock          RECORD;
   v_subtotal       NUMERIC := 0;
+  v_item_count     BIGINT := 0;
   v_shipping_fee   NUMERIC := 0;
   v_total          NUMERIC := 0;
   v_transaction_id BIGINT;
@@ -35,6 +36,14 @@ BEGIN
       RETURN jsonb_build_object(
         'ok', true,
         'idempotent_replay', true,
+        'shipping_fee', v_existing.total_amount - COALESCE((
+          SELECT SUM(ti.subtotal) FROM transaction_items ti
+          WHERE ti.transaction_id = v_existing.id
+        ), 0),
+        'item_count', COALESCE((
+          SELECT SUM(ti.quantity) FROM transaction_items ti
+          WHERE ti.transaction_id = v_existing.id
+        ), 0),
         'transaction', to_jsonb(v_existing)
       );
     END IF;
@@ -68,6 +77,7 @@ BEGIN
     END IF;
 
     v_subtotal := v_subtotal + (v_product.price * v_item.quantity);
+    v_item_count := v_item_count + v_item.quantity;
   END LOOP;
 
   -- Shipping rule: flat 15000 below 250000, free above.
@@ -120,6 +130,7 @@ BEGIN
   RETURN jsonb_build_object(
     'ok', true,
     'shipping_fee', v_shipping_fee,
+    'item_count', v_item_count,
     'transaction', to_jsonb(
       (SELECT t FROM transactions t WHERE t.id = v_transaction_id))
   );
