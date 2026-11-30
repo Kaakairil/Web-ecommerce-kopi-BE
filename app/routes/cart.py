@@ -51,13 +51,23 @@ def get_cart():
 @require_auth
 def add_item():
     data = request.get_json(silent=True) or {}
-    product_id = data.get("product_id")
-    quantity = data.get("quantity", 1)
-    if not product_id or int(quantity) < 1:
-        return responses.bad_request("product_id and positive quantity are required")
+    product_id = _positive_int(data.get("product_id"))
+    quantity = _positive_int(data.get("quantity", 1))
+    if product_id is None or quantity is None:
+        return responses.bad_request("product_id and positive integer quantity are required")
     cart = _get_or_create_cart()
-    item = CartItem.upsert(cart["id"], int(product_id), int(quantity))
+    item = CartItem.upsert(cart["id"], product_id, quantity)
     return responses.ok({"cart_item": item}, "Added to cart")
+
+
+def _positive_int(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return parsed if parsed > 0 and str(value).strip() == str(parsed) else None
 
 
 @bp.route("/cart/items/<int:item_id>", methods=["PUT"])
@@ -65,14 +75,14 @@ def add_item():
 @require_auth
 def update_item(item_id):
     data = request.get_json(silent=True) or {}
-    quantity = data.get("quantity")
-    if quantity is None or int(quantity) < 1:
-        return responses.bad_request("positive quantity is required")
+    quantity = _positive_int(data.get("quantity"))
+    if quantity is None:
+        return responses.bad_request("positive integer quantity is required")
     cart = Cart.get_by_user_id(g.user["id"])
     item = CartItem.get_by_id(item_id)
     if not cart or not item or item["cart_id"] != cart["id"]:
         return responses.not_found("Cart item not found")
-    return responses.ok({"cart_item": CartItem.update(item_id, {"quantity": int(quantity)})})
+    return responses.ok({"cart_item": CartItem.update(item_id, {"quantity": quantity})})
 
 
 @bp.route("/cart/items/<int:item_id>", methods=["DELETE"])
