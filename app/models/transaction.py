@@ -1,5 +1,5 @@
 from app.supabase_client import db
-from datetime import datetime
+from datetime import datetime, timezone
 
 class Transaction:
     table_name = 'transactions'
@@ -14,8 +14,8 @@ class Transaction:
             'payment_method': data.get('payment_method'),
             'shipping_address': data.get('shipping_address'),
             'notes': data.get('notes'),
-            'created_at': datetime.utcnow().isoformat(),
-            'updated_at': datetime.utcnow().isoformat()
+            'created_at': datetime.now(timezone.utc).isoformat(),
+            'updated_at': datetime.now(timezone.utc).isoformat()
         }
         response = db.table(Transaction.table_name).insert(payload).execute()
         return response.data[0] if response.data else None
@@ -37,7 +37,7 @@ class Transaction:
     
     @staticmethod
     def get_today():
-        today = datetime.utcnow().date().isoformat()
+        today = datetime.now(timezone.utc).date().isoformat()
         response = db.table(Transaction.table_name).select("*").gte('created_at', today).execute()
         return response.data if response.data else []
     
@@ -57,7 +57,7 @@ class Transaction:
                 else:
                     payload[field] = data[field]
         
-        payload['updated_at'] = datetime.utcnow().isoformat()
+        payload['updated_at'] = datetime.now(timezone.utc).isoformat()
         
         response = db.table(Transaction.table_name).update(payload).eq('id', transaction_id).execute()
         return response.data[0] if response.data else None
@@ -97,7 +97,7 @@ class TransactionItem:
             'quantity': int(data.get('quantity', 1)),
             'price': float(data.get('price', 0)),
             'subtotal': float(data.get('subtotal', 0)),
-            'created_at': datetime.utcnow().isoformat()
+            'created_at': datetime.now(timezone.utc).isoformat()
         }
         response = db.table(TransactionItem.table_name).insert(payload).execute()
         return response.data[0] if response.data else None
