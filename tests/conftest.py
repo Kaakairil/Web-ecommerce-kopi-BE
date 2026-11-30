@@ -4,6 +4,11 @@ from unittest.mock import MagicMock
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def test_secret_key(monkeypatch):
+    monkeypatch.setenv("SECRET_KEY", "test-only-secret-key-at-least-32-bytes-long")
+
+
 @pytest.fixture()
 def mock_db(monkeypatch):
     """Replace app.supabase_client.db with a MagicMock; returns the mock."""
