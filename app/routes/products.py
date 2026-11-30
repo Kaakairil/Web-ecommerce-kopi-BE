@@ -64,11 +64,21 @@ def show(product_id):
 @require_admin
 def store():
     data = request.get_json(silent=True) or {}
+    stock = data.get("stock")
+    if stock is not None:
+        if isinstance(stock, bool):
+            return responses.bad_request("stock must be a non-negative integer")
+        try:
+            parsed_stock = int(stock)
+        except (TypeError, ValueError, OverflowError):
+            return responses.bad_request("stock must be a non-negative integer")
+        if parsed_stock < 0 or str(stock).strip() != str(parsed_stock):
+            return responses.bad_request("stock must be a non-negative integer")
     product = Product.create(data)
     if not product:
         return responses.server_error("Failed to create product")
-    if data.get("stock") is not None:
-        Stock.create({"product_id": product["id"], "quantity": int(data["stock"])})
+    if stock is not None:
+        Stock.create({"product_id": product["id"], "quantity": parsed_stock})
     _invalidate()
     return responses.created(single_transform(product, Stock.get_by_product_id(product["id"])))
 
