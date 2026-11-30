@@ -1,7 +1,7 @@
 """System routes: /health, /ready, /metrics."""
 from flask import Blueprint, Response, jsonify
 
-from app.access_log import render_metrics
+from app.middleware.access_log import render_metrics
 from app import supabase_client
 
 bp = Blueprint("system", __name__)

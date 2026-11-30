@@ -49,7 +49,7 @@ def test_access_log_carries_user_id_when_authed(app, client, mock_db):
         return {"status": "success", "data": None}
 
     token = auth_mod.make_token({"id": 7, "username": "budi", "is_admin": False})
-    with patch("app.access_log.logger") as spy:
+    with patch("app.middleware.access_log.logger") as spy:
         client.get("/api/v1/_probe_auth", headers={"Authorization": f"Bearer {token}"})
     assert spy.info.called
     entry = json.loads(spy.info.call_args[0][0])

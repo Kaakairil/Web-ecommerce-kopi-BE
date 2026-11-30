@@ -1,7 +1,14 @@
 __pycache__/
 *.pyc
 .env
+.env.*
+!.env.example
 venv/
 .venv/
 .pytest_cache/
 *.egg-info/
+# Local AI tooling and installed skills
+.claude/
+.agents/
+.superpowers/
+skills-lock.json

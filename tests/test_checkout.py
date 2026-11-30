@@ -20,6 +20,8 @@ RPC_OK = {
 RPC_REPLAY = {
     "ok": True,
     "idempotent_replay": True,
+    "shipping_fee": 15000,
+    "item_count": 2,
     "transaction": RPC_OK["transaction"],
 }
 
@@ -88,7 +90,20 @@ def test_second_call_same_key_replays_without_rpc(client, mock_db, user_token):
     assert body["data"]["transaction_code"] == "TRX-20261123-ABC123"
 
 
+def test_same_key_does_not_replay_another_users_checkout(client, mock_db, user_token):
+    from app.middleware import auth as auth_mod
+    other_token = {"Authorization": f"Bearer {auth_mod.make_token({'id': 8, 'username': 'sari', 'is_admin': False})}"}
+    with patch.object(supabase_client.db, "rpc", return_value=RPC_OK) as rpc_spy:
+        first = client.post("/api/v1/cart/checkout", json={}, headers={**user_token, "Idempotency-Key": "shared-key"})
+        second = client.post("/api/v1/cart/checkout", json={}, headers={**other_token, "Idempotency-Key": "shared-key"})
+    assert first.status_code == 201
+    assert second.status_code == 409
+    assert second.get_json()["data"] is None
+    assert rpc_spy.call_count == 2
+
+
 def test_missing_idempotency_key_400(client, mock_db, user_token):
+
     resp = client.post(
         "/api/v1/cart/checkout", json={}, headers=user_token
     )
@@ -120,3 +135,17 @@ def test_rpc_error_500(client, mock_db, user_token):
         )
     assert resp.status_code == 500
     assert resp.get_json()["status"] == "error"
+
+
+def test_rpc_level_replay_preserves_shipping_and_item_count(client, mock_db, user_token):
+    with patch.object(supabase_client.db, "rpc", return_value=RPC_REPLAY):
+        resp = client.post(
+            "/api/v1/cart/checkout",
+            json={},
+            headers={**user_token, "Idempotency-Key": "key-rpc-replay"},
+        )
+    assert resp.status_code == 200
+    data = resp.get_json()["data"]
+    assert data["idempotent_replay"] is True
+    assert data["shipping_fee"] == 15000
+    assert data["item_count"] == 2
