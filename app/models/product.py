@@ -1,5 +1,5 @@
 from app.supabase_client import db
-from datetime import datetime
+from datetime import datetime, timezone
 
 class Product:
     table_name = 'products'
@@ -28,8 +28,8 @@ class Product:
             'brewing_methods': data.get('brewing_methods'),
             'grade': data.get('grade'),
             'certification': data.get('certification'),
-            'created_at': datetime.utcnow().isoformat(),
-            'updated_at': datetime.utcnow().isoformat()
+            'created_at': datetime.now(timezone.utc).isoformat(),
+            'updated_at': datetime.now(timezone.utc).isoformat()
         }
         response = db.table(Product.table_name).insert(payload).execute()
         return response.data[0] if response.data else None
@@ -64,7 +64,7 @@ class Product:
                 else:
                     payload[field] = data[field]
         
-        payload['updated_at'] = datetime.utcnow().isoformat()
+        payload['updated_at'] = datetime.now(timezone.utc).isoformat()
         
         response = db.table(Product.table_name).update(payload).eq('id', product_id).execute()
         return response.data[0] if response.data else None
