@@ -107,6 +107,20 @@ def test_store_without_admin_is_403(client, mock_db):
     assert resp.status_code == 403
 
 
+def test_store_rejects_invalid_stock_before_creating_product(client, mock_db):
+    from app.models.product import Product
+
+    token = _admin_token(client)
+    with patch.object(Product, "create") as create:
+        resp = client.post(
+            "/api/v1/products",
+            json={"name": "Test", "stock": "invalid"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+    assert resp.status_code == 400
+    create.assert_not_called()
+
+
 def test_store_with_admin_creates_and_invalidates_cache(client, mock_db, fresh_cache):
     from app.models.product import Product
     from app.models.stock import Stock
