@@ -14,13 +14,14 @@ from app import supabase_client
 _stored = {}
 
 
-def get_stored_result(key: str):
-    return _stored.get(key)
+def get_stored_result(user_id: int, key: str):
+    return _stored.get((user_id, key))
 
 
 def run_checkout(user: dict, key: str, form: dict):
     """Returns (response_body, status_code)."""
-    stored = _stored.get(key)
+    cache_key = (user["id"], key)
+    stored = _stored.get(cache_key)
     if stored is not None:
         body, status = stored
         replay = dict(body)
@@ -55,6 +56,11 @@ def run_checkout(user: dict, key: str, form: dict):
         )
 
     txn = result.get("transaction", {})
+    if txn.get("user_id") is not None and txn["user_id"] != user["id"]:
+        return (
+            {"status": "error", "message": "Idempotency key conflict", "data": None},
+            409,
+        )
     shipping = result.get("shipping_fee", 0)
     data = {
         "transaction_id": txn.get("id"),
@@ -62,11 +68,11 @@ def run_checkout(user: dict, key: str, form: dict):
         "total_amount": txn.get("total_amount"),
         "shipping_fee": shipping,
         "status": txn.get("status"),
-        "item_count": txn.get("item_count"),
+        "item_count": result.get("item_count", txn.get("item_count")),
     }
     if result.get("idempotent_replay"):
         data["idempotent_replay"] = True
     body = {"status": "success", "message": "Checkout successful", "data": data}
     status = 200 if result.get("idempotent_replay") else 201
-    _stored[key] = (body, status)
+    _stored[cache_key] = (body, status)
     return body, status
