@@ -72,6 +72,29 @@ def run_checkout(user: dict, key: str, form: dict):
     }
     if result.get("idempotent_replay"):
         data["idempotent_replay"] = True
+
+    # Snap is optional at runtime: no server key = no pay step (FE shows
+    # plain order confirmation). A Snap failure keeps the order (still
+    # 201) but flags the pay step as failed for the FE to offer a retry.
+    from app.services import midtrans as midtrans_service
+
+    if midtrans_service.is_configured():
+        items = [
+            {
+                "id": item.get("product_id"),
+                "price": item.get("price"),
+                "quantity": item.get("quantity"),
+                "name": item.get("name", "Item"),
+            }
+            for item in result.get("items", [])
+        ]
+        try:
+            data["payment_required"] = True
+            data["snap_token"] = midtrans_service.create_snap_token(txn, items)
+        except midtrans_service.MidtransError as exc:
+            data["snap_error"] = str(exc)
+    else:
+        data["payment_required"] = False
     body = {"status": "success", "message": "Checkout successful", "data": data}
     status = 200 if result.get("idempotent_replay") else 201
     _stored[cache_key] = (body, status)

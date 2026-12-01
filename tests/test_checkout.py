@@ -149,3 +149,38 @@ def test_rpc_level_replay_preserves_shipping_and_item_count(client, mock_db, use
     assert data["idempotent_replay"] is True
     assert data["shipping_fee"] == 15000
     assert data["item_count"] == 2
+
+
+def test_checkout_without_midtrans_keys(client, mock_db, user_token, monkeypatch):
+    from app.services import midtrans as midtrans_mod
+
+    monkeypatch.setattr(midtrans_mod.Config, "MIDTRANS_SERVER_KEY", "")
+    with patch.object(supabase_client.db, "rpc", return_value=RPC_OK):
+        resp = client.post(
+            "/api/v1/cart/checkout",
+            json={"payment_method": "Bank Transfer", "shipping_address": "Jl. Mawar 1"},
+            headers={**user_token, "Idempotency-Key": "key-nosnap"},
+        )
+    assert resp.status_code == 201
+    data = resp.get_json()["data"]
+    assert data["payment_required"] is False
+    assert "snap_token" not in data
+
+
+def test_checkout_with_midtrans_keys_returns_token(client, mock_db, user_token, monkeypatch):
+    from app.services import midtrans as midtrans_mod
+
+    monkeypatch.setattr(midtrans_mod.Config, "MIDTRANS_SERVER_KEY", "SB-test-key")
+    monkeypatch.setattr(
+        midtrans_mod, "create_snap_token", lambda txn, items: "snap-token-1"
+    )
+    with patch.object(supabase_client.db, "rpc", return_value=RPC_OK):
+        resp = client.post(
+            "/api/v1/cart/checkout",
+            json={"payment_method": "Bank Transfer", "shipping_address": "Jl. Mawar 1"},
+            headers={**user_token, "Idempotency-Key": "key-snap"},
+        )
+    assert resp.status_code == 201
+    data = resp.get_json()["data"]
+    assert data["payment_required"] is True
+    assert data["snap_token"] == "snap-token-1"
