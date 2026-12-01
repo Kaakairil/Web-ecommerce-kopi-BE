@@ -52,3 +52,47 @@ def webhook():
     if mapped in ("cancelled", "expired"):
         restock.restore_stock(txn["id"])
     return jsonify({"status": "success"})
+
+
+@bp.route("/payments/status", methods=["GET"])
+@require_auth
+def status():
+    order_id = request.args.get("order_id", "")
+    if not order_id:
+        return jsonify({"status": "error", "message": "order_id required"}), 400
+    txn = Transaction.get_by_code(order_id)
+    # Non-owner (or unknown order) gets a uniform 404 — no existence leak.
+    if txn is None or (txn["user_id"] != g.user["id"] and not g.user.get("is_admin")):
+        return jsonify({"status": "error", "message": "Order not found"}), 404
+    return jsonify(
+        {
+            "status": "success",
+            "data": {"transaction_code": txn["transaction_code"], "status": txn["status"]},
+        }
+    )
+
+
+_ALLOWED_TRANSITIONS = {"shipped": "paid", "completed": "shipped"}
+
+
+@bp.route("/payments/advance", methods=["POST"])
+@require_admin
+def advance():
+    body = request.get_json(silent=True) or {}
+    code = body.get("transaction_code", "")
+    target = body.get("to", "")
+    required = _ALLOWED_TRANSITIONS.get(target)
+    if required is None:
+        return jsonify({"status": "error", "message": "Invalid target status"}), 400
+    txn = Transaction.get_by_code(code)
+    if txn is None:
+        return jsonify({"status": "error", "message": "Order not found"}), 404
+    if txn["status"] != required:
+        return (
+            jsonify(
+                {"status": "error", "message": f"Order must be {required} first"}
+            ),
+            409,
+        )
+    Transaction.update(txn["id"], {"status": target})
+    return jsonify({"status": "success", "data": {"transaction_code": code, "status": target}})
