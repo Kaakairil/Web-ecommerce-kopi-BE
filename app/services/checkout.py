@@ -5,6 +5,8 @@ The RPC (db/migrations/0005) owns stock locking, shipping (15k < 250k,
 free above), transaction + items + order.created outbox insert, and cart
 clearing — atomically.
 """
+import logging
+
 from app import supabase_client
 
 # In-process idempotency store: key -> (body, status). Single-process
@@ -72,6 +74,32 @@ def run_checkout(user: dict, key: str, form: dict):
     }
     if result.get("idempotent_replay"):
         data["idempotent_replay"] = True
+
+    # Snap is optional at runtime: no server key = no pay step (FE shows
+    # plain order confirmation). A Snap failure keeps the order (still
+    # 201) but flags the pay step as failed for the FE to offer a retry.
+    from app.services import midtrans as midtrans_service
+
+    if midtrans_service.is_configured():
+        items = [
+            {
+                "id": str(item.get("product_id")),
+                "price": float(item.get("price", 0)),
+                "quantity": int(item.get("quantity", 1)),
+                "name": item.get("name", "Item"),
+            }
+            for item in result.get("items", [])
+        ]
+        try:
+            data["payment_required"] = True
+            data["snap_token"] = midtrans_service.create_snap_token(txn, items)
+        except midtrans_service.MidtransError as exc:
+            # Generic message to the FE (raw text can carry internal URLs);
+            # detail goes to the server log only.
+            logging.getLogger(__name__).warning("Snap token creation failed: %s", exc)
+            data["snap_error"] = "PAYMENT_GATEWAY_UNAVAILABLE"
+    else:
+        data["payment_required"] = False
     body = {"status": "success", "message": "Checkout successful", "data": data}
     status = 200 if result.get("idempotent_replay") else 201
     _stored[cache_key] = (body, status)
