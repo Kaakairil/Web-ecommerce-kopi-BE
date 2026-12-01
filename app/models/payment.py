@@ -18,7 +18,7 @@ class Payment:
             'raw_notification': notification,
             'updated_at': datetime.now(timezone.utc).isoformat(),
         }
-        response = db.table(Payment.table_name).upsert(payload).execute()
+        response = db.table(Payment.table_name).upsert(payload, on_conflict="order_id").execute()
         return response.data[0] if response.data else None
 
     @staticmethod

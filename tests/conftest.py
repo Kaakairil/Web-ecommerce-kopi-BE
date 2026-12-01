@@ -16,7 +16,18 @@ def mock_db(monkeypatch):
     import app.supabase_client as sc
 
     monkeypatch.setattr(sc, "db", m)
-    # routes/models import `db` directly; patch there too as modules register
+    # Models import `db` directly (`from app.supabase_client import db`);
+    # patch every module-level binding too or the real client gets hit.
+    import importlib
+
+    for mod_name in ("app.models.payment", "app.models.stock",
+                     "app.models.transaction", "app.models.product",
+                     "app.models.user", "app.models.cart"):
+        try:
+            mod = importlib.import_module(mod_name)
+        except ModuleNotFoundError:
+            continue  # optional model not present
+        monkeypatch.setattr(mod, "db", m, raising=False)
     return m
 
 

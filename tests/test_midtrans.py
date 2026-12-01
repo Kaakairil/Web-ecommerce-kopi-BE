@@ -86,10 +86,19 @@ def test_verify_signature_rejects_forged(monkeypatch):
 
 
 def test_map_status_all_branches():
-    assert midtrans.map_status("success", "capture") == "paid"
+    # Midtrans only sends fraud_status for card payments: settlement (QRIS/VA)
+    # is paid unconditionally; capture is fraud-gated.
+    assert midtrans.map_status("", "settlement") == "paid"
     assert midtrans.map_status("success", "settlement") == "paid"
+    assert midtrans.map_status("success", "capture") == "paid"
     assert midtrans.map_status("challenge", "capture") == "pending"
     assert midtrans.map_status("", "deny") == "cancelled"
     assert midtrans.map_status("", "cancel") == "cancelled"
     assert midtrans.map_status("", "expire") == "expired"
     assert midtrans.map_status("", "pending") == "pending"
+
+
+def test_map_status_unknown_is_none():
+    # Unknown statuses (refund etc.) are record-only, never written.
+    assert midtrans.map_status("", "refund") is None
+    assert midtrans.map_status("", "whatever") is None

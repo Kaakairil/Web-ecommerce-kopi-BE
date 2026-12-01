@@ -39,8 +39,14 @@ def webhook():
     notif["transaction_id"] = txn["id"]
     Payment.record(notif, mapped)
 
-    # Idempotency: already at the mapped state -> notification recorded, done.
-    if txn["status"] == mapped:
+    # Record-only for unknown mapped states (refund etc. — spec non-goal).
+    if mapped is None:
+        return jsonify({"status": "success"})
+
+    # Monotonic guard: webhook transitions only apply from `pending`. A late
+    # replay after an admin moved the order on (paid/shipped/completed) must
+    # not regress it or re-emit events.
+    if txn["status"] != "pending":
         return jsonify({"status": "success"})
 
     Transaction.update(txn["id"], {"status": mapped})
@@ -96,3 +102,45 @@ def advance():
         )
     Transaction.update(txn["id"], {"status": target})
     return jsonify({"status": "success", "data": {"transaction_code": code, "status": target}})
+
+
+@bp.route("/payments/retry-token", methods=["POST"])
+@require_auth
+def retry_token():
+    """Re-create the Snap token for an order whose token request failed.
+
+    Only orders still `pending` (paid step not completed) are retryable;
+    ownership enforced like /payments/status.
+    """
+    body = request.get_json(silent=True) or {}
+    code = body.get("transaction_code", "")
+    if not midtrans.is_configured():
+        return (
+            jsonify({"status": "error", "message": "Payment gateway not configured"}),
+            503,
+        )
+    txn = Transaction.get_by_code(code)
+    if txn is None or (txn["user_id"] != g.user["id"] and not g.user.get("is_admin")):
+        return jsonify({"status": "error", "message": "Order not found"}), 404
+    if txn["status"] != "pending":
+        return (
+            jsonify({"status": "error", "message": "Order is not awaiting payment"}),
+            409,
+        )
+    try:
+        token = midtrans.create_snap_token(
+            txn, []  # ponytail: item_details needs the RPC to return items
+        )
+    except midtrans.MidtransError:
+        return (
+            jsonify(
+                {"status": "error", "message": "Payment gateway unavailable"}
+            ),
+            502,
+        )
+    return jsonify(
+        {
+            "status": "success",
+            "data": {"transaction_code": code, "snap_token": token},
+        }
+    )

@@ -114,3 +114,65 @@ def test_webhook_expire_marks_expired_and_restocks(client, mock_db, signed_key):
         resp = client.post("/api/v1/payments/webhook", json=notif)
     assert resp.status_code == 200
     restock_spy.assert_called_once_with(55)
+
+
+def test_payment_record_upserts_on_order_id(mock_db):
+    """Regression I1: upsert must target order_id (default conflict target is
+    the pk `id`, which real-DB replays violate)."""
+    from app.models.payment import Payment
+
+    Payment.record({"order_id": "TRX-9", "transaction_id": 1}, "paid")
+    mock_db.table.assert_any_call("payments")
+    upsert_call = mock_db.table.return_value.upsert.call_args
+    assert upsert_call is not None
+    assert upsert_call.kwargs.get("on_conflict") == "order_id"
+
+
+def test_webhook_refund_notification_is_record_only(client, mock_db, signed_key):
+    """Regression I3: refund must not overwrite transaction status."""
+    paid_txn = {**TXN, "status": "paid"}
+    notif = {
+        "order_id": "TRX-1",
+        "status_code": "200",
+        "gross_amount": "150000.00",
+        "signature_key": _sig("TRX-1", "200", "150000.00"),
+        "transaction_status": "refund",
+        "fraud_status": "",
+        "payment_type": "qris",
+    }
+    with patch(
+        "app.models.transaction.Transaction.get_by_code", return_value=paid_txn
+    ), patch(
+        "app.models.transaction.Transaction.update"
+    ) as txn_update, patch(
+        "app.routes.payments.Payment"
+    ) as payment_mod, patch(
+        "app.services.restock.restore_stock"
+    ) as restock_spy:
+        resp = client.post("/api/v1/payments/webhook", json=notif)
+    assert resp.status_code == 200
+    assert payment_mod.record.call_args[0][1] is None
+    txn_update.assert_not_called()
+    restock_spy.assert_not_called()
+
+
+def test_webhook_late_replay_after_admin_advance_is_noop(client, mock_db, signed_key):
+    """Regression I2: settlement replay after shipped must not regress status
+    or re-emit order.paid."""
+    shipped_txn = {**TXN, "status": "shipped"}
+    notif = _notification()
+    with patch(
+        "app.models.transaction.Transaction.get_by_code", return_value=shipped_txn
+    ), patch(
+        "app.models.transaction.Transaction.update"
+    ) as txn_update, patch(
+        "app.routes.payments.Payment"
+    ), patch(
+        "app.routes.payments._insert_event"
+    ) as insert_event, patch(
+        "app.services.restock.restore_stock"
+    ):
+        resp = client.post("/api/v1/payments/webhook", json=notif)
+    assert resp.status_code == 200
+    txn_update.assert_not_called()
+    insert_event.assert_not_called()

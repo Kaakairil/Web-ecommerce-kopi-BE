@@ -32,7 +32,11 @@ def create_snap_token(transaction: dict, items: list) -> str:
             "order_id": transaction["transaction_code"],
             "gross_amount": f"{float(transaction['total_amount']):.2f}",
         },
-        "item_details": [
+        "credit_card": {"secure": True},
+    }
+    if items:
+        # Omit when empty — a bare empty array risks Midtrans validation rejection.
+        payload["item_details"] = [
             {
                 "id": str(item["id"]),
                 "price": float(item["price"]),
@@ -40,9 +44,7 @@ def create_snap_token(transaction: dict, items: list) -> str:
                 "name": item["name"],
             }
             for item in items
-        ],
-        "credit_card": {"secure": True},
-    }
+        ]
     notification_url = Config.MIDTRANS_NOTIFICATION_URL
     if notification_url:
         payload["notification_urls"] = [notification_url]
@@ -76,12 +78,22 @@ def verify_signature(order_id: str, status_code: str, gross_amount: str, sig_rec
     return hmac.compare_digest(expected, sig_received or "")
 
 
-def map_status(fraud_status: str, transaction_status: str) -> str:
-    if transaction_status in ("capture", "settlement"):
-        # A captured payment still under fraud review is not payable yet.
+def map_status(fraud_status: str, transaction_status: str):
+    """Map a Midtrans notification to our order status, or None.
+
+    None means "record the notification only, never touch the transaction"
+    (unknown statuses like refund are a spec non-goal). Midtrans sends
+    fraud_status only for card payments: settlement (QRIS/VA/e-wallet) is
+    paid unconditionally; capture is fraud-gated (challenge = not payable).
+    """
+    if transaction_status == "settlement":
+        return "paid"
+    if transaction_status == "capture":
         return "paid" if fraud_status == "success" else "pending"
     if transaction_status in ("deny", "cancel"):
         return "cancelled"
     if transaction_status == "expire":
         return "expired"
-    return "pending"
+    if transaction_status == "pending":
+        return "pending"
+    return None

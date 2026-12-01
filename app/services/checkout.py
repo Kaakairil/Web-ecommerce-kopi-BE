@@ -5,6 +5,8 @@ The RPC (db/migrations/0005) owns stock locking, shipping (15k < 250k,
 free above), transaction + items + order.created outbox insert, and cart
 clearing — atomically.
 """
+import logging
+
 from app import supabase_client
 
 # In-process idempotency store: key -> (body, status). Single-process
@@ -81,9 +83,9 @@ def run_checkout(user: dict, key: str, form: dict):
     if midtrans_service.is_configured():
         items = [
             {
-                "id": item.get("product_id"),
-                "price": item.get("price"),
-                "quantity": item.get("quantity"),
+                "id": str(item.get("product_id")),
+                "price": float(item.get("price", 0)),
+                "quantity": int(item.get("quantity", 1)),
                 "name": item.get("name", "Item"),
             }
             for item in result.get("items", [])
@@ -92,7 +94,10 @@ def run_checkout(user: dict, key: str, form: dict):
             data["payment_required"] = True
             data["snap_token"] = midtrans_service.create_snap_token(txn, items)
         except midtrans_service.MidtransError as exc:
-            data["snap_error"] = str(exc)
+            # Generic message to the FE (raw text can carry internal URLs);
+            # detail goes to the server log only.
+            logging.getLogger(__name__).warning("Snap token creation failed: %s", exc)
+            data["snap_error"] = "PAYMENT_GATEWAY_UNAVAILABLE"
     else:
         data["payment_required"] = False
     body = {"status": "success", "message": "Checkout successful", "data": data}
