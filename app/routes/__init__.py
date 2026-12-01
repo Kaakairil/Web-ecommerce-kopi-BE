@@ -19,8 +19,19 @@ bp.register_blueprint(system_bp)
 
 @bp.route("/")
 def index():
+    from app.config import Config
+    from app.services import midtrans
+
     return {
         "status": "success",
         "message": "KoMa Coffee API v1",
-        "data": {"version": "1.0.0"},
+        "data": {
+            "version": "1.0.0",
+            "payment": {
+                "client_key": Config.MIDTRANS_CLIENT_KEY,
+                "is_sandbox": Config.MIDTRANS_IS_SANDBOX,
+                "snap_js": Config.MIDTRANS_SNAP_JS,
+                "configured": midtrans.is_configured(),
+            },
+        },
     }

@@ -4,7 +4,6 @@ from unittest.mock import patch
 
 import pytest
 
-from app.middleware import auth as auth_mod
 
 SERVER_KEY = "fake-server-key"
 
