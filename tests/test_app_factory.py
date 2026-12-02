@@ -57,3 +57,16 @@ class TestTTLCache:
         assert cache.get("products:all") is None
         assert cache.get("products:5") is None
         assert cache.get("dashboard:admin") == {"x": 1}
+
+
+def test_index_exposes_payment_config(client, monkeypatch):
+    from app.config import Config
+
+    monkeypatch.setattr(Config, "MIDTRANS_CLIENT_KEY", "SB-client-key")
+    monkeypatch.setattr(Config, "MIDTRANS_IS_SANDBOX", True)
+    resp = client.get("/api/v1/")
+    data = resp.get_json()["data"]
+    assert data["payment"]["configured"] in (True, False)
+    assert data["payment"]["client_key"] == "SB-client-key"
+    assert data["payment"]["is_sandbox"] is True
+    assert "snap.js" in data["payment"]["snap_js"]

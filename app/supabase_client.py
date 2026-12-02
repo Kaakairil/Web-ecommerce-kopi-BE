@@ -30,6 +30,10 @@ class SupabaseDB:
         self._ensure_client()
         return self.client.table(table_name)
 
+    def rpc(self, fn: str, params: dict):
+        self._ensure_client()
+        return self.client.rpc(fn, params).execute().data
+
 db = SupabaseDB()
 
 class QueryHelper:

@@ -26,6 +26,10 @@ class Transaction:
         return response.data[0] if response.data else None
     
     @staticmethod
+    def get_by_code(code):
+        response = db.table(Transaction.table_name).select("*").eq('transaction_code', code).execute()
+        return response.data[0] if response.data else None
+
     def get_by_user_id(user_id):
         response = db.table(Transaction.table_name).select("*").eq('user_id', user_id).order('created_at', desc=True).execute()
         return response.data if response.data else []

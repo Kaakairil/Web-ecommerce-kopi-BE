@@ -24,7 +24,14 @@ class AuthError(Exception):
 def _secret() -> str:
     import os
 
-    return os.environ.get("SECRET_KEY", "dev-secret-change-me")
+    secret = os.environ.get("SECRET_KEY", "")
+    # Fail closed: a missing or weak secret would let anyone forge tokens
+    # (HS256 with a known key = admin ATO). Refusing to serve is the fix.
+    if len(secret) < 32 or secret in ("dev-secret-change-me", "change-me-32-bytes-minimum-secret"):
+        raise RuntimeError(
+            "SECRET_KEY must be set to a random value of at least 32 characters"
+        )
+    return secret
 
 
 def make_token(user: dict) -> str:
@@ -91,6 +98,16 @@ def require_admin(fn):
 
 def generate_refresh_token() -> str:
     return secrets.token_urlsafe(48)
+
+
+def refresh_token_prefix(token: str) -> str:
+    """Non-secret lookup key: 12 chars of a 64+ char random token (~72 bits).
+
+    Lets get_valid_refresh_token fetch one row by prefix instead of scanning
+    all unrevoked tokens with a scrypt check each (I1). The stored scrypt
+    hash remains the actual secret check.
+    """
+    return token[:12]
 
 
 def refresh_token_hash(token: str) -> str:

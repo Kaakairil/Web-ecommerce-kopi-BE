@@ -1,4 +1,6 @@
 """Auth routes: register, login, refresh, logout."""
+import re
+
 from flask import Blueprint, request
 
 from app.middleware import auth as auth_mod
@@ -10,6 +12,11 @@ bp = Blueprint("auth", __name__)
 
 MIN_PASSWORD_LEN = 8
 
+# Pragmatic email shape check: one @, non-empty parts, no spaces. Full
+# RFC compliance is the mail layer's job (ponytail: swap for email-validator
+# if typo-domain bounces start mattering).
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
 
 @bp.route("/register", methods=["POST"])
 @limit("auth")
@@ -20,6 +27,8 @@ def register():
     password = data.get("password") or ""
     if not username or not email or not password:
         return responses.bad_request("username, email, and password are required")
+    if not _EMAIL_RE.match(email):
+        return responses.bad_request("Invalid email address")
     if len(password) < MIN_PASSWORD_LEN:
         return responses.bad_request("Password must be at least 8 characters")
     if User.get_by_email(email):
@@ -27,10 +36,28 @@ def register():
     if User.get_by_username(username):
         return responses.conflict("Username already taken")
 
-    # Security: is_admin is NEVER accepted from the client. Admins are
-    # promoted via scripts/seed_admin.py.
-    user = User.create({**data, "username": username, "email": email, "is_admin": False})
-    if not user:
+    # Security: is_admin/is_verified/email_verified are NEVER accepted from
+    # the client. Admins are promoted via scripts/seed_admin.py.
+    try:
+        user = User.create({
+            "username": username,
+            "email": email,
+            "password": password,
+            "phone": data.get("phone"),
+            "full_name": data.get("full_name"),
+            "address": data.get("address"),
+            "city": data.get("city"),
+            "postal_code": data.get("postal_code"),
+            "province": data.get("province"),
+            "is_admin": False,
+            "is_verified": False,
+            "email_verified": False,
+        })
+    except Exception:
+        # Duplicate-email/username race: the unique index rejected the insert
+        # between our existence check and the write.
+        return responses.conflict("Email already registered or username taken")
+    if user is None:
         return responses.server_error("Failed to create user")
     return responses.created(
         {"id": user["id"], "username": user["username"], "email": user["email"]},
@@ -101,6 +128,7 @@ def refresh():
 
 
 @bp.route("/logout", methods=["POST"])
+@limit("auth")
 def logout():
     data = request.get_json(silent=True) or {}
     presented = data.get("refresh_token")
