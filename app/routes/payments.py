@@ -5,6 +5,7 @@ from flask import Blueprint, g, jsonify, request
 
 from app import supabase_client
 from app.middleware.auth import require_admin, require_auth
+from app.middleware.rate_limit import limit
 from app.models.payment import Payment
 from app.models.transaction import Transaction
 from app.services import midtrans, restock
@@ -19,6 +20,7 @@ def _insert_event(event_type: str, payload: dict) -> None:
 
 
 @bp.route("/payments/webhook", methods=["POST"])
+@limit("webhook")
 def webhook():
     notif = request.get_json(silent=True) or {}
     order_id = notif.get("order_id", "")
