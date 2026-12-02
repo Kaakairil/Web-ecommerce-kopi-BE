@@ -12,7 +12,9 @@ from app import supabase_client
 # In-process idempotency store: key -> (body, status). Single-process
 # scope; the DB-side unique index on transactions.idempotency_key is the
 # durable guarantee (ponytail: swap for a redis/table-backed store when
-# this runs multi-process).
+# this runs multi-process). Bounded: oldest entries evicted past 500 keys
+# so one entry per checkout cannot grow without limit (I2).
+_STORE_MAX = 500
 _stored = {}
 
 
@@ -29,6 +31,9 @@ def run_checkout(user: dict, key: str, form: dict):
         replay = dict(body)
         replay["data"] = {**body["data"], "idempotent_replay": True}
         return replay, 200
+
+    while len(_stored) >= _STORE_MAX:
+        _stored.pop(next(iter(_stored)))
 
     payload = {
         "user_id": user["id"],

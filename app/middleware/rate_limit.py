@@ -13,10 +13,27 @@ CLASSES = {
     "auth": (5, 60),      # 5 requests per 60s
     "write": (30, 60),    # 30 per 60s
     "read": (120, 60),    # 120 per 60s
+    # Midtrans retries webhooks aggressively on 4xx/5xx; loose cap still
+    # bounds abuse of the only unauthenticated POST.
+    "webhook": (120, 60),
 }
 
 _lock = threading.Lock()
 _buckets = {}  # (ip, class) -> (tokens, last_refill_ts)
+_BUCKET_MAX = 10_000  # prune idle buckets past this (I2: IP rotation grows it)
+_IDLE_SECONDS = 3600
+
+
+def _prune(now: float) -> None:
+    if len(_buckets) <= _BUCKET_MAX:
+        return
+    stale = [
+        k
+        for k, (_, last) in _buckets.items()
+        if now - last > _IDLE_SECONDS
+    ]
+    for k in stale:
+        del _buckets[k]
 
 
 def reset_buckets() -> None:
@@ -31,6 +48,7 @@ def _take(ip: str, bucket_class: str) -> tuple[bool, int]:
     key = (ip, bucket_class)
     now = time.monotonic()
     with _lock:
+        _prune(now)
         tokens, last = _buckets.get(key, (float(capacity), now))
         elapsed = now - last
         tokens = min(float(capacity), tokens + elapsed * (capacity / window))
