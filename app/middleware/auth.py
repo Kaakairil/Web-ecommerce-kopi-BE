@@ -100,6 +100,16 @@ def generate_refresh_token() -> str:
     return secrets.token_urlsafe(48)
 
 
+def refresh_token_prefix(token: str) -> str:
+    """Non-secret lookup key: 12 chars of a 64+ char random token (~72 bits).
+
+    Lets get_valid_refresh_token fetch one row by prefix instead of scanning
+    all unrevoked tokens with a scrypt check each (I1). The stored scrypt
+    hash remains the actual secret check.
+    """
+    return token[:12]
+
+
 def refresh_token_hash(token: str) -> str:
     from werkzeug.security import generate_password_hash
 

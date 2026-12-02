@@ -75,10 +75,15 @@ class User:
 
     @staticmethod
     def store_refresh_token(user_id, token):
-        from app.middleware.auth import refresh_token_expires_at, refresh_token_hash
+        from app.middleware.auth import (
+            refresh_token_expires_at,
+            refresh_token_hash,
+            refresh_token_prefix,
+        )
         payload = {
             'user_id': user_id,
             'token_hash': refresh_token_hash(token),
+            'token_prefix': refresh_token_prefix(token),
             'expires_at': refresh_token_expires_at(),
         }
         response = db.table('refresh_tokens').insert(payload).execute()
@@ -86,9 +91,20 @@ class User:
 
     @staticmethod
     def get_valid_refresh_token(token):
-        """Return the refresh_tokens row for `token` if unrevoked and unexpired."""
+        """Return the refresh_tokens row for `token` if unrevoked and unexpired.
+
+        Fetches only the row(s) whose token_prefix matches, so the scrypt
+        check runs against one row instead of every unrevoked token (I1).
+        """
         from werkzeug.security import check_password_hash
-        response = db.table('refresh_tokens').select('*').is_('revoked_at', 'null').execute()
+        from app.middleware.auth import refresh_token_prefix
+        response = (
+            db.table('refresh_tokens')
+            .select('*')
+            .eq('token_prefix', refresh_token_prefix(token))
+            .is_('revoked_at', 'null')
+            .execute()
+        )
         for row in response.data or []:
             expires_at = row.get('expires_at')
             if isinstance(expires_at, str):
