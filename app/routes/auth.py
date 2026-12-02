@@ -101,6 +101,7 @@ def refresh():
 
 
 @bp.route("/logout", methods=["POST"])
+@limit("auth")
 def logout():
     data = request.get_json(silent=True) or {}
     presented = data.get("refresh_token")
