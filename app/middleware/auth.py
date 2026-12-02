@@ -24,7 +24,14 @@ class AuthError(Exception):
 def _secret() -> str:
     import os
 
-    return os.environ.get("SECRET_KEY", "dev-secret-change-me")
+    secret = os.environ.get("SECRET_KEY", "")
+    # Fail closed: a missing or weak secret would let anyone forge tokens
+    # (HS256 with a known key = admin ATO). Refusing to serve is the fix.
+    if len(secret) < 32 or secret in ("dev-secret-change-me", "change-me-32-bytes-minimum-secret"):
+        raise RuntimeError(
+            "SECRET_KEY must be set to a random value of at least 32 characters"
+        )
+    return secret
 
 
 def make_token(user: dict) -> str:
