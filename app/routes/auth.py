@@ -1,4 +1,5 @@
 """Auth routes: register, login, refresh, logout."""
+import logging
 import re
 
 from flask import Blueprint, request
@@ -53,9 +54,12 @@ def register():
             "is_verified": False,
             "email_verified": False,
         })
-    except Exception:
+    except Exception as exc:
         # Duplicate-email/username race: the unique index rejected the insert
-        # between our existence check and the write.
+        # between our existence check and the write. Anything else (schema
+        # drift, DB down) must be visible in logs — a blanket 409 masked a
+        # broken live schema for days.
+        logging.getLogger(__name__).warning("register insert failed: %s", exc)
         return responses.conflict("Email already registered or username taken")
     if user is None:
         return responses.server_error("Failed to create user")
