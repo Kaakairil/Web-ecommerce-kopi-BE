@@ -6,7 +6,7 @@ fix). Shapes match the legacy routes the FE was built against.
 """
 from datetime import datetime, timezone
 
-from flask import Blueprint, g
+from flask import Blueprint, g, request
 
 from app.config import Config
 from app.middleware.auth import require_admin, require_auth
@@ -62,8 +62,29 @@ def admin_dashboard():
 @limit("read")
 @require_admin
 def admin_transactions():
+    try:
+        page = max(1, int(request.args.get("page", 1)))
+        per_page = min(100, max(1, int(request.args.get("per_page", 20))))
+    except ValueError:
+        return responses.bad_request("page and per_page must be integers")
     transactions = Transaction.get_all()
     users = {u["id"]: u for u in User.get_all()}
+    start = (page - 1) * per_page
+    data = [
+        {
+            "id": t.get("id"),
+            "transaction_code": t.get("transaction_code"),
+            "user_id": t.get("user_id"),
+            "username": users.get(t.get("user_id"), {}).get("username", "Unknown"),
+            "total_amount": float(t.get("total_amount", 0) or 0),
+            "status": t.get("status"),
+            "payment_method": t.get("payment_method"),
+            "shipping_address": t.get("shipping_address"),
+            "created_at": t.get("created_at"),
+        }
+        for t in transactions[start:start + per_page]
+    ]
+    return responses.ok(data, f"Found {len(data)} transactions")
     data = [
         {
             "id": t.get("id"),
