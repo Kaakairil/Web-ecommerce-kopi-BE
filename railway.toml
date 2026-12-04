@@ -1,0 +1,10 @@
+# Force Nixpacks build on Railway: the Dockerfile stays for local compose +
+# portfolio, but Railway Docker deploys don't inject $PORT (gunicorn got the
+# literal string and crash-looped). Buildpack path was serving fine before.
+[build]
+builder = "NIXPACKS"
+
+[deploy]
+startCommand = "gunicorn --workers 2 --timeout 60 --bind 0.0.0.0:$PORT run:app"
+healthcheckPath = "/api/v1/health"
+healthcheckTimeout = 120
