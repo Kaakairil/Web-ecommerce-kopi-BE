@@ -1,5 +1,7 @@
 import os
-from supabase import create_client, Client
+from datetime import timedelta
+
+from supabase import ClientOptions, create_client, Client
 from datetime import datetime
 
 class SupabaseDB:
@@ -20,7 +22,15 @@ class SupabaseDB:
             key = os.environ.get("SUPABASE_KEY")
             if not url or not key:
                 raise ValueError("SUPABASE_URL and SUPABASE_KEY must be set in environment")
-            self.client: Client = create_client(url, key)
+            # Timeouts: a hung Supabase call must never hold a gunicorn
+            # worker past the request timeout (60s in Dockerfile). 10s covers
+            # normal queries with headroom for cold starts.
+            opts = ClientOptions(
+                postgrest_client_timeout=timedelta(seconds=10),
+                storage_client_timeout=timedelta(seconds=10),
+                function_client_timeout=timedelta(seconds=10),
+            )
+            self.client: Client = create_client(url, key, opts)
     
     def get_client(self) -> Client:
         self._ensure_client()
