@@ -9,7 +9,8 @@ class Product:
         payload = {
             'name': data.get('name'),
             'description': data.get('description'),
-            'price': float(data.get('price', 0)),
+            # live column is bigint — float("70000.0") gets rejected (22P02)
+            'price': int(float(data.get('price', 0))),
             'category': data.get('category'),
             'image_url': data.get('image_url'),
             'is_available': data.get('is_available', True),
