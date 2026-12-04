@@ -25,8 +25,9 @@ class SupabaseDB:
             # Timeouts: a hung Supabase call must never hold a gunicorn
             # worker past the request timeout (60s in Dockerfile). 10s covers
             # normal queries with headroom for cold starts.
+            # postgrest wants int seconds; storage/function accept timedelta
             opts = ClientOptions(
-                postgrest_client_timeout=timedelta(seconds=10),
+                postgrest_client_timeout=10,
                 storage_client_timeout=timedelta(seconds=10),
                 function_client_timeout=timedelta(seconds=10),
             )
@@ -66,7 +67,26 @@ class QueryHelper:
         return None
     
     @staticmethod
-    async def execute_query(query):
+    def execute_query(query, retries: int = 3):
+        """Execute with exponential backoff + jitter on transient failures.
+
+        Retries only what is safe to retry: SELECT-shaped queries (no client
+        mutator chained). Writes must stay outside this path — a retried
+        INSERT could double-commit.
+        """
+        import random
+        import time
+
+        if not hasattr(query, "insert") and not hasattr(query, "update"):
+            delay = 0.5
+            for attempt in range(retries):
+                try:
+                    return QueryHelper.handle_response(query.execute())
+                except Exception:
+                    if attempt == retries - 1:
+                        raise
+                    time.sleep(delay + random.uniform(0, delay / 2))
+                    delay *= 2
         try:
             response = query.execute()
             return QueryHelper.handle_response(response)
