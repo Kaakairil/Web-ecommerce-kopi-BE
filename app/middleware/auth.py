@@ -73,10 +73,15 @@ def require_auth(fn):
             claims = decode_token(token)
         except AuthError as e:
             return responses.unauthorized(str(e))
+        from app.models.user import User
+
+        user = User.get_by_id(int(claims["sub"]))
+        if not user:
+            return responses.unauthorized("User account no longer exists")
         g.user = {
-            "id": int(claims["sub"]),
-            "username": claims.get("username"),
-            "is_admin": bool(claims.get("is_admin")),
+            "id": user["id"],
+            "username": user.get("username"),
+            "is_admin": bool(user.get("is_admin")),
         }
         return fn(*args, **kwargs)
 
