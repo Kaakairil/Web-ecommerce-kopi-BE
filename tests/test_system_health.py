@@ -23,6 +23,11 @@ def test_ready_503_when_supabase_down(client, mock_db):
 
 
 def test_metrics_renders(client):
-    resp = client.get("/api/v1/metrics")
+    from app.middleware import auth as auth_mod
+
+    token = auth_mod.make_token({"id": 1, "username": "admin", "is_admin": True})
+    resp = client.get(
+        "/api/v1/metrics", headers={"Authorization": f"Bearer {token}"}
+    )
     assert resp.status_code == 200
     assert resp.mimetype == "text/plain"

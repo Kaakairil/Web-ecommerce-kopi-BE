@@ -78,9 +78,28 @@ class TestSystemRoutes:
         body = resp.get_json()
         assert body["status"] == "error"
 
+    def _admin_token(self):
+        from app.middleware import auth as auth_mod
+        return auth_mod.make_token({"id": 1, "username": "admin", "is_admin": True})
+
+    def test_metrics_requires_auth(self, client):
+        resp = client.get("/api/v1/metrics")
+        assert resp.status_code == 401
+
+    def test_metrics_forbidden_for_non_admin(self, client):
+        from app.middleware import auth as auth_mod
+        token = auth_mod.make_token({"id": 2, "username": "budi", "is_admin": False})
+        resp = client.get(
+            "/api/v1/metrics", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert resp.status_code == 403
+
     def test_metrics_contains_request_counters(self, client):
         client.get("/api/v1/health")
-        resp = client.get("/api/v1/metrics")
+        resp = client.get(
+            "/api/v1/metrics",
+            headers={"Authorization": f"Bearer {self._admin_token()}"},
+        )
         assert resp.status_code == 200
         assert resp.content_type.startswith("text/plain")
         text = resp.get_data(as_text=True)
