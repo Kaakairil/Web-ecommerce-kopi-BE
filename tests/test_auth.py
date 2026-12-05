@@ -167,18 +167,24 @@ def test_forged_token_401(app, client):
 
 def test_valid_token_sets_g_user(app, client):
     from app.middleware.auth import require_auth, make_token
+    from app.models.user import User
     from flask import g
     from app.utils.responses import ok
 
     @app.route("/api/v1/_probe3")
     @require_auth
     def probe3():
-        return ok({"uid": g.user["id"], "admin": g.user["is_admin"]})
+        return ok(
+            {"uid": g.user["id"], "username": g.user["username"], "admin": g.user["is_admin"]}
+        )
 
     token = make_token({"id": 42, "username": "siti", "is_admin": True})
-    resp = client.get("/api/v1/_probe3", headers={"Authorization": f"Bearer {token}"})
+    with patch.object(
+        User, "get_by_id", return_value=_mock_user_row(id=42, username="siti-baru", is_admin=True)
+    ):
+        resp = client.get("/api/v1/_probe3", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 200
-    assert resp.get_json()["data"] == {"uid": 42, "admin": True}
+    assert resp.get_json()["data"] == {"uid": 42, "username": "siti-baru", "admin": True}
 
 
 def test_refresh_rotation_stops_if_token_was_already_revoked(mock_db):
@@ -209,6 +215,44 @@ def test_non_admin_blocked_from_admin_route(app, client):
     token = make_token({"id": 42, "username": "siti", "is_admin": False})
     resp = client.get("/api/v1/_probe4", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 403
+
+
+def test_demoted_admin_token_is_forbidden(app, client):
+    from app.middleware.auth import make_token, require_admin
+    from app.models.user import User
+    from app.utils.responses import ok
+
+    @app.route("/api/v1/_demoted-admin")
+    @require_admin
+    def demoted_admin_probe():
+        return ok({})
+
+    token = make_token({"id": 42, "username": "siti", "is_admin": True})
+    with patch.object(User, "get_by_id", return_value=_mock_user_row(id=42)):
+        response = client.get(
+            "/api/v1/_demoted-admin", headers={"Authorization": f"Bearer {token}"}
+        )
+
+    assert response.status_code == 403
+
+
+def test_deleted_user_token_is_unauthorized(app, client):
+    from app.middleware.auth import make_token, require_auth
+    from app.models.user import User
+    from app.utils.responses import ok
+
+    @app.route("/api/v1/_deleted-user")
+    @require_auth
+    def deleted_user_probe():
+        return ok({})
+
+    token = make_token({"id": 42, "username": "siti", "is_admin": False})
+    with patch.object(User, "get_by_id", return_value=None):
+        response = client.get(
+            "/api/v1/_deleted-user", headers={"Authorization": f"Bearer {token}"}
+        )
+
+    assert response.status_code == 401
 
 
 def test_expired_aware_refresh_token_is_rejected(mock_db):
