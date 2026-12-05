@@ -28,6 +28,17 @@ def mock_db(monkeypatch):
         except ModuleNotFoundError:
             continue  # optional model not present
         monkeypatch.setattr(mod, "db", m, raising=False)
+
+    from app.models.user import User
+
+    def get_by_id(user_id):
+        return {
+            "id": user_id,
+            "username": "admin" if user_id == 1 else "budi",
+            "is_admin": user_id == 1,
+        }
+
+    monkeypatch.setattr(User, "get_by_id", get_by_id)
     return m
 
 
