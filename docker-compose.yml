@@ -5,7 +5,7 @@ services:
   api:
     build: .
     ports:
-      - "8000:8000"
+      - "8000:8080"
     environment:
       SECRET_KEY: ${SECRET_KEY:?set in .env}
       SUPABASE_URL: ${SUPABASE_URL:?set in .env}
